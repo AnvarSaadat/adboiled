@@ -1,0 +1,392 @@
+tracker.html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Project Income Tracker</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Import Map to handle React and Lucide imports in the browser -->
+    <script type="importmap">
+    {
+        "imports": {
+            "react": "https://esm.sh/react@18.2.0",
+            "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+            "lucide-react": "https://esm.sh/lucide-react@0.292.0"
+        }
+    }
+    </script>
+</head>
+<body class="bg-slate-50 text-slate-800">
+    <div id="root"></div>
+
+    <script type="text/babel" data-type="module">
+        import React, { useState, useMemo } from 'react';
+        import { createRoot } from 'react-dom/client';
+        import { Plus, Trash2, Download, DollarSign, Users, Briefcase, Edit2, Check, X, IndianRupee, TrendingUp } from 'lucide-react';
+
+        const Card = ({ children, className = "" }) => (
+            <div className={`bg-white rounded-xl shadow-sm border border-slate-200 ${className}`}>
+                {children}
+            </div>
+        );
+
+        const Button = ({ children, onClick, variant = "primary", className = "", disabled = false }) => {
+            const baseStyle = "px-4 py-2 rounded-lg font-medium transition-all flex items-center justify-center gap-2";
+            const variants = {
+                primary: "bg-blue-600 text-white hover:bg-blue-700 disabled:bg-blue-300",
+                secondary: "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50",
+                danger: "text-red-500 hover:bg-red-50 p-2 rounded-full",
+                ghost: "text-slate-500 hover:bg-slate-100 p-1"
+            };
+            return (
+                <button onClick={onClick} disabled={disabled} className={`${baseStyle} ${variants[variant]} ${className}`}>
+                    {children}
+                </button>
+            );
+        };
+        
+        // Static exchange rate is no longer used for display totals, but kept for context if needed later
+        const USD_TO_INR_RATE = 83; 
+
+        function App() {
+            // State for the 3 people (editable names)
+            const [people, setPeople] = useState([
+                { id: 'p1', name: 'Anvar' }, 
+                { id: 'p2', name: 'Ashique' }, 
+                { id: 'p3', name: 'Jaseel' } 
+            ]);
+            
+            // State for editing names
+            const [editingId, setEditingId] = useState(null);
+            const [tempName, setTempName] = useState("");
+
+            // State for project entries
+            const [entries, setEntries] = useState([
+                { id: 1, project: 'Website Redesign', amount: 1500, currency: 'USD', assignee: 'p1', date: '2023-10-01' },
+                { id: 2, project: 'Logo Design', amount: 25000, currency: 'INR', assignee: 'p2', date: '2023-10-05' },
+                { id: 3, project: 'SEO Audit', amount: 800, currency: 'USD', assignee: 'p3', date: '2023-10-12' },
+                { id: 4, project: 'Mobile App UI', amount: 45000, currency: 'INR', assignee: 'p1', date: '2023-10-15' },
+            ]);
+
+            // Form State
+            const [newProject, setNewProject] = useState({ project: '', amount: '', currency: 'USD', assignee: 'p1' });
+
+            // Calculations
+            const totals = useMemo(() => {
+                const calc = {
+                    p1: { USD: 0, INR: 0 }, 
+                    p2: { USD: 0, INR: 0 }, 
+                    p3: { USD: 0, INR: 0 }, 
+                    total: { USD: 0, INR: 0 }
+                };
+                
+                entries.forEach(entry => {
+                    const curr = entry.currency || 'USD';
+                    const amount = parseFloat(entry.amount);
+                    const assignee = entry.assignee;
+
+                    if (calc[assignee]) {
+                        calc[assignee][curr] += amount;
+                    }
+                    calc.total[curr] += amount;
+                });
+                return calc;
+            }, [entries]);
+
+            // Handlers
+            const handleAddEntry = (e) => {
+                e.preventDefault();
+                if (!newProject.project || !newProject.amount) return;
+
+                const entry = {
+                    id: Date.now(),
+                    project: newProject.project,
+                    amount: parseFloat(newProject.amount),
+                    currency: newProject.currency,
+                    assignee: newProject.assignee,
+                    date: new Date().toISOString().split('T')[0]
+                };
+
+                setEntries([entry, ...entries]);
+                setNewProject({ ...newProject, project: '', amount: '' });
+            };
+
+            const handleDelete = (id) => {
+                setEntries(entries.filter(e => e.id !== id));
+            };
+
+            const startEditing = (person) => {
+                setEditingId(person.id);
+                setTempName(person.name);
+            };
+
+            const saveName = () => {
+                setPeople(people.map(p => p.id === editingId ? { ...p, name: tempName } : p));
+                setEditingId(null);
+            };
+
+            const formatCurrency = (val, currency = 'USD') => {
+                return new Intl.NumberFormat('en-IN', { 
+                    style: 'currency', 
+                    currency: currency,
+                    maximumFractionDigits: 0 
+                }).format(val);
+            };
+
+            const downloadCSV = () => {
+                const headers = ["Project Name", "Amount", "Currency", "Assigned To", "Date"];
+                const rows = entries.map(e => [
+                    e.project,
+                    e.amount,
+                    e.currency,
+                    people.find(p => p.id === e.assignee)?.name || 'Unknown',
+                    e.date
+                ]);
+                
+                const csvContent = "data:text/csv;charset=utf-8," 
+                    + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+                    
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", "income_tracker.csv");
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 p-4 sm:p-8 font-sans text-slate-800">
+                    <div className="max-w-5xl mx-auto space-y-6">
+                        
+                        {/* Header */}
+                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                            <div>
+                                <h1 className="text-2xl font-bold flex items-center gap-2 text-slate-900">
+                                    <Briefcase className="text-blue-600" />
+                                    Project Income Tracker
+                                </h1>
+                                <p className="text-slate-500">Manage earnings for your 3-person team (USD & INR)</p>
+                            </div>
+                            <Button variant="secondary" onClick={downloadCSV}>
+                                <Download size={18} />
+                                Export CSV
+                            </Button>
+                        </div>
+
+                        {/* Totals Dashboard (High-level summary) - Now just the Grand Total card */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {/* Grand Total - Showing separate USD/INR totals prominently, spanning 2 columns for visibility */}
+                            <Card className="p-6 bg-slate-900 text-white border-slate-900 flex flex-col justify-between md:col-span-2">
+                                <div>
+                                    <div className="text-slate-400 text-sm font-medium mb-2">Total Project Revenue</div>
+                                    <div className="space-y-2">
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-xl font-medium text-slate-300">USD Total:</span>
+                                            <span className="text-3xl font-bold text-yellow-400">
+                                                {formatCurrency(totals.total.USD, 'USD')}
+                                            </span>
+                                        </div>
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-xl font-medium text-slate-300">INR Total:</span>
+                                            <span className="text-3xl font-bold text-emerald-400">
+                                                {formatCurrency(totals.total.INR, 'INR')}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div className="mt-4 text-sm text-slate-400 flex flex-col gap-1">
+                                    <span className="flex items-center gap-1">
+                                        <Briefcase size={14} />
+                                        {entries.length} projects completed
+                                    </span>
+                                </div>
+                            </Card>
+                        </div>
+                        
+                        {/* SECTION: Individual Summary Totals (This section remains for the breakdown) */}
+                        <Card className="p-6 border-blue-200 border-2 bg-blue-50/70">
+                            <h2 className="text-xl font-bold flex items-center gap-2 text-slate-900 mb-4">
+                                <Users className="text-blue-600" size={20} />
+                                Individual Earnings Summary
+                            </h2>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                                {people.map(person => (
+                                    <div key={person.id} className="p-4 rounded-lg bg-white shadow-md border-t-4 border-blue-500">
+                                        <h3 className="font-semibold text-lg mb-2 text-blue-800">{person.name}</h3>
+                                        <div className="space-y-3 text-sm pt-2">
+                                            
+                                            {/* USD Total */}
+                                            <div className="flex justify-between items-center text-slate-700 pb-1 border-b border-slate-100">
+                                                <span className="flex items-center gap-1 font-medium">
+                                                    <DollarSign size={16} className="text-blue-500" />
+                                                    USD Total:
+                                                </span>
+                                                <span className="font-extrabold text-slate-900 text-base">{formatCurrency(totals[person.id].USD, 'USD')}</span>
+                                            </div>
+
+                                            {/* INR Total */}
+                                            <div className="flex justify-between items-center text-emerald-700 pt-1">
+                                                <span className="flex items-center gap-1 font-medium">
+                                                    <IndianRupee size={16} />
+                                                    INR Total:
+                                                </span>
+                                                <span className="font-extrabold text-base text-emerald-900">{formatCurrency(totals[person.id].INR, 'INR')}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </Card>
+
+
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            
+                            {/* Input Form */}
+                            <Card className="p-6 lg:col-span-1 h-fit">
+                                <h2 className="font-bold text-lg mb-4 flex items-center gap-2">
+                                    <Plus className="text-blue-600" size={20}/>
+                                    Add New Project
+                                </h2>
+                                <form onSubmit={handleAddEntry} className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-slate-700 mb-1">Project Name</label>
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="e.g. Summer Campaign"
+                                            className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                            value={newProject.project}
+                                            onChange={e => setNewProject({...newProject, project: e.target.value})}
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-slate-700 mb-1">Amount</label>
+                                        <div className="flex gap-2">
+                                            <div className="relative flex-1">
+                                                <input
+                                                    type="number"
+                                                    required
+                                                    min="0"
+                                                    step="0.01"
+                                                    placeholder="0.00"
+                                                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"
+                                                    value={newProject.amount}
+                                                    onChange={e => setNewProject({...newProject, amount: e.target.value})}
+                                                />
+                                            </div>
+                                            <select 
+                                                className="px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium text-slate-700"
+                                                value={newProject.currency}
+                                                onChange={e => setNewProject({...newProject, currency: e.target.value})}
+                                            >
+                                                <option value="USD">USD ($)</option>
+                                                <option value="INR">INR (₹)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-sm font-medium text-slate-700 mb-1">Assign To</label>
+                                        <div className="grid grid-cols-1 gap-2">
+                                            {people.map(p => (
+                                                <label 
+                                                    key={p.id}
+                                                    className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
+                                                        newProject.assignee === p.id 
+                                                        ? 'border-blue-500 bg-blue-50 text-blue-700' 
+                                                        : 'border-slate-200 hover:bg-slate-50'
+                                                    }`}
+                                                >
+                                                    <input 
+                                                        type="radio" 
+                                                        name="assignee" 
+                                                        className="w-4 h-4 text-blue-600"
+                                                        checked={newProject.assignee === p.id}
+                                                        onChange={() => setNewProject({...newProject, assignee: p.id})}
+                                                    />
+                                                    <span className="font-medium">{p.name}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <Button type="submit" className="w-full mt-2">
+                                        Add Entry
+                                    </Button>
+                                </form>
+                            </Card>
+
+                            {/* Spreadsheet Table */}
+                            <Card className="lg:col-span-2 overflow-hidden flex flex-col">
+                                <div className="p-6 border-b border-slate-100">
+                                    <h2 className="font-bold text-lg">Project History</h2>
+                                </div>
+                                <div className="overflow-x-auto flex-1">
+                                    <table className="w-full text-left text-sm">
+                                        <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
+                                            <tr>
+                                                <th className="px-6 py-3">Project</th>
+                                                <th className="px-6 py-3">Date</th>
+                                                <th className="px-6 py-3">Assigned To</th>
+                                                <th className="px-6 py-3 text-right">Amount</th>
+                                                <th className="px-6 py-3 text-center">Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {entries.length === 0 ? (
+                                                <tr>
+                                                    <td colSpan={5} className="px-6 py-8 text-center text-slate-400">
+                                                        No projects added yet. Add one on the left!
+                                                    </td>
+                                                </tr>
+                                            ) : (
+                                                entries.map((entry) => {
+                                                    const assignee = people.find(p => p.id === entry.assignee);
+                                                    return (
+                                                        <tr key={entry.id} className="hover:bg-slate-50 transition-colors">
+                                                            <td className="px-6 py-3 font-medium text-slate-800">{entry.project}</td>
+                                                            <td className="px-6 py-3 text-slate-500">{entry.date}</td>
+                                                            <td className="px-6 py-3">
+                                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                                                    entry.assignee === 'p1' ? 'bg-blue-100 text-blue-800' :
+                                                                    entry.assignee === 'p2' ? 'bg-purple-100 text-purple-800' :
+                                                                    'bg-emerald-100 text-emerald-800'
+                                                                }`}>
+                                                                    {assignee?.name || 'Unknown'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="px-6 py-3 text-right font-medium text-slate-700">
+                                                                {formatCurrency(entry.amount, entry.currency)}
+                                                            </td>
+                                                            <td className="px-6 py-3 text-center">
+                                                                <Button variant="danger" onClick={() => handleDelete(entry.id)}>
+                                                                    <Trash2 size={16} />
+                                                                </Button>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </Card>
+
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
